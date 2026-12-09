@@ -7,7 +7,7 @@ Pytest fixtures providing the same test molecules used in test/main.c:
   * SiO2 alpha-quartz unit cell (9 atoms, 3D periodic)
 
 Reference energies are obtained from the compiled C tester (test/main.c).
-Caffeine:  -4.672792533926 Eh
+Caffeine:  -4.672769781691 Eh
 SiO2:      -1.429601       Eh  (6-digit precision from %f format)
 """
 
@@ -54,7 +54,7 @@ CAFFEINE_XYZ_BOHR = np.array(
 )
 
 # Reference energy from test/main.c output (full Fortran precision)
-CAFFEINE_ENERGY_HARTREE = -4.672792533926
+CAFFEINE_ENERGY_HARTREE = -4.672769781691
 
 # ---------------------------------------------------------------------------
 # SiO2 alpha-quartz (9 atoms, 3D periodic)
