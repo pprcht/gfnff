@@ -158,6 +158,9 @@ jobs:
           repository-url: https://test.pypi.org/legacy/
           # a dry run may be repeated for the same version
           skip-existing: true
+          # Sigstore's Rekor log returned HTTP 500 for every attestation in
+          # 2026-12; re-enable once it is reliable again
+          attestations: false
 
   # ---------------------------------------------------------------------------
   # Collect all wheels and the sdist and upload to PyPI on tagged releases
@@ -184,6 +187,8 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+          # see upload_testpypi: Rekor failures blocked the v0.3.2 upload
+          attestations: false
 
       - name: Create GitHub Release
         env:
