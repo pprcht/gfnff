@@ -181,7 +181,7 @@ contains  !> MODULE PROCEDURES START HERE
   function c_gfnff_calculator_init_ex(c_nat,c_at,c_xyz,c_ichrg,c_printlevel, &
     &                                 c_solvent,c_lattice,c_npbc,c_fraglist,c_refq, &
     &                                 c_accuracy,c_version,c_parametrisation, &
-    &                                 c_bondmat) &
+    &                                 c_bondmat,c_chrggrp) &
     &                                 result(calculator) &
     &                                 bind(C,name="c_gfnff_calculator_init_ex")
     !***********************************************************
@@ -213,6 +213,10 @@ contains  !> MODULE PROCEDURES START HERE
     !*                    not matter because the matrix must be symmetric.
     !*                    Only the zero/nonzero pattern is used today.
     !*                    Molecular systems only.
+    !*   c_chrggrp[nat] - EEQ charge-constraint group per atom; NULL -> the
+    !*                    bonded fragments. Each group keeps the integer charge
+    !*                    summed from c_refq, which is then required. Bonds are
+    !*                    formed across groups as usual. Molecular systems only.
     !*
     !* The existing _init / _init_pbc entry points are unchanged; this one adds
     !* the host-supplied "bundle" hints for standalone use without an automatic
@@ -237,6 +241,7 @@ contains  !> MODULE PROCEDURES START HERE
     !> for NULL and would be dereferenced blindly.
     type(c_ptr),value,intent(in) :: c_parametrisation  !> const char* or NULL
     type(c_ptr),value,intent(in) :: c_bondmat  !> int[nat*nat] or NULL
+    type(c_ptr),value,intent(in) :: c_chrggrp  !> int[nat]    or NULL
     type(gfnff_data),pointer :: calc
 
     integer :: nat,npbc
@@ -245,6 +250,7 @@ contains  !> MODULE PROCEDURES START HERE
     real(wp),pointer :: lattice(:,:)
     integer,pointer :: fraglist(:)
     integer,pointer :: bondmat(:,:)
+    integer,pointer :: chrggrp(:)
     real(wp),pointer :: refq(:)
     character(len=:),allocatable :: solvent,pfile
     integer :: printlevel,iostatus,ichrg,version
@@ -283,6 +289,11 @@ contains  !> MODULE PROCEDURES START HERE
       call c_f_pointer(c_bondmat,bondmat, [nat,nat])
       if (.not.allocated(calc%userinput)) allocate (calc%userinput)
       calc%userinput%bondmat = bondmat
+    end if
+    if (c_associated(c_chrggrp)) then
+      call c_f_pointer(c_chrggrp,chrggrp, [nat])
+      if (.not.allocated(calc%userinput)) allocate (calc%userinput)
+      calc%userinput%chrggrp = chrggrp
     end if
 
     !> The parameter file is a data-object field rather than an init argument,

@@ -44,7 +44,9 @@ contains  !> Unit tests for PV calculations
     new_unittest("reciprocal metal exclusions",test_metal_exclusions), &
     new_unittest("supplied graph rebuilds a soup ",test_graph_soup), &
     new_unittest("Fermi smearing, all pi occupied",test_fermi_all_occupied), &
-    new_unittest("malformed graphs are rejected  ",test_graph_validation) &
+    new_unittest("malformed graphs are rejected  ",test_graph_validation), &
+    new_unittest("charge groups keep their charge",test_charge_groups), &
+    new_unittest("bad charge groups are rejected ",test_charge_groups_validation) &
     ]
 !&>
   end subroutine collect_gfnff
@@ -1174,6 +1176,156 @@ end subroutine test_eeq_atom_order
       end if
     end subroutine try
   end subroutine test_graph_validation
+
+  subroutine test_charge_groups(error)
+    !> Charge groups constrain the EEQ charge of each group to the value
+    !> summed from the reference charges, and unlike a user fragmentation
+    !> they leave the bonds between the groups in place.
+    use coffeine
+    type(error_type),allocatable,intent(out) :: error
+    integer :: nat,io,i
+    integer,allocatable :: at(:),grp(:)
+    real(wp),allocatable :: xyz(:,:),grad(:,:),refq(:)
+    real(wp) :: e0,e1,e2,qg(2)
+    type(gfnff_data) :: c0,c1,c2
+
+    nat = testnat
+    allocate (at(nat),xyz(3,nat),grad(3,nat),grp(nat),refq(nat))
+    at = testat
+    xyz = testxyz
+
+    call gfnff_initialize(nat,at,xyz,c0,ichrg=0,printlevel=0,iostat=io)
+    call check(error,io,0)
+    if (allocated(error)) return
+    call gfnff_singlepoint(nat,at,xyz,c0,e0,grad,printlevel=0,iostat=io)
+    call check(error,io,0)
+    if (allocated(error)) return
+
+    !> two halves of the molecule with charges +1 and -1; the labels are
+    !> arbitrary integers and get renumbered in order of first appearance
+    grp(:nat/2) = 7
+    grp(nat/2+1:) = -3
+    refq = 0.0_wp
+    refq(1) = 1.0_wp
+    refq(nat) = -1.0_wp
+
+    allocate (c1%userinput)
+    c1%userinput%chrggrp = grp
+    c1%userinput%refq = refq
+    call gfnff_initialize(nat,at,xyz,c1,ichrg=0,printlevel=0,iostat=io)
+    call check(error,io,0)
+    if (allocated(error)) return
+    call check(error,c1%topo%nfrag,2)
+    if (allocated(error)) return
+    call check(error,c1%neigh%nbond,c0%neigh%nbond)
+    if (allocated(error)) then
+      call test_failed(error,"charge groups changed the bonding")
+      return
+    end if
+    call gfnff_singlepoint(nat,at,xyz,c1,e1,grad,printlevel=0,iostat=io)
+    call check(error,io,0)
+    if (allocated(error)) return
+
+    qg = 0.0_wp
+    do i = 1,nat
+      qg(c1%topo%fraglist(i)) = qg(c1%topo%fraglist(i))+c1%nlist%q(i)
+    end do
+    call check(error,qg(1),1.0_wp,thr=1.0e-8_wp)
+    if (allocated(error)) return
+    call check(error,qg(2),-1.0_wp,thr=1.0e-8_wp)
+    if (allocated(error)) return
+    if (abs(e1-e0) < 1.0e-4_wp) then
+      call test_failed(error,"the charge constraint had no effect on the energy")
+      return
+    end if
+
+    !> other labels for the same groups change nothing
+    where (grp == 7)
+      grp = 1
+    elsewhere
+      grp = 2
+    end where
+    allocate (c2%userinput)
+    c2%userinput%chrggrp = grp
+    c2%userinput%refq = refq
+    call gfnff_initialize(nat,at,xyz,c2,ichrg=0,printlevel=0,iostat=io)
+    call check(error,io,0)
+    if (allocated(error)) return
+    call gfnff_singlepoint(nat,at,xyz,c2,e2,grad,printlevel=0,iostat=io)
+    call check(error,io,0)
+    if (allocated(error)) return
+    call check(error,e2,e1,thr=1.0e-12_wp)
+    if (allocated(error)) return
+
+    call c0%deallocate()
+    call c1%deallocate()
+    call c2%deallocate()
+  end subroutine test_charge_groups
+
+  subroutine test_charge_groups_validation(error)
+    !> Every rejected case would otherwise give a constraint the host did
+    !> not ask for.
+    use coffeine
+    type(error_type),allocatable,intent(out) :: error
+    integer :: nat,i
+    integer,allocatable :: at(:),grp(:)
+    real(wp),allocatable :: xyz(:,:),refq(:)
+    real(wp) :: lat(3,3)
+
+    nat = testnat
+    allocate (at(nat),xyz(3,nat),grp(nat),refq(nat))
+    at = testat
+    xyz = testxyz
+    grp(:nat/2) = 1
+    grp(nat/2+1:) = 2
+    refq = 0.0_wp
+    refq(1) = 1.0_wp
+    refq(nat) = -1.0_wp
+    lat = 0.0_wp
+    do i = 1,3
+      lat(i,i) = 60.0_wp
+    end do
+
+    !> the group charges come from the reference charges
+    call try(grp,0,'without reference charges',error)
+    if (allocated(error)) return
+
+    call try(grp(:nat-1),0,'of the wrong size',error,refq)
+    if (allocated(error)) return
+
+    !> +1 and -1 do not add up to a total charge of 1
+    call try(grp,1,'with charges that miss the total charge',error,refq)
+    if (allocated(error)) return
+
+    !> in a periodic system the fragments also split the dispersion
+    call try(grp,0,'in a periodic system',error,refq,lat)
+    if (allocated(error)) return
+
+  contains
+    subroutine try(bad,chrg,label,err,q,lattice)
+      integer,intent(in) :: bad(:)
+      integer,intent(in) :: chrg
+      character(len=*),intent(in) :: label
+      type(error_type),allocatable,intent(out) :: err
+      real(wp),intent(in),optional :: q(:)
+      real(wp),intent(in),optional :: lattice(3,3)
+      type(gfnff_data) :: c
+      integer :: ios
+
+      allocate (c%userinput)
+      c%userinput%chrggrp = bad
+      if (present(q)) c%userinput%refq = q
+      if (present(lattice)) then
+        call gfnff_initialize(nat,at,xyz,c,ichrg=chrg,printlevel=0,iostat=ios, &
+           & lattice=lattice,npbc=3)
+      else
+        call gfnff_initialize(nat,at,xyz,c,ichrg=chrg,printlevel=0,iostat=ios)
+      end if
+      if (ios == 0) then
+        call test_failed(err,'charge groups '//label//' were accepted')
+      end if
+    end subroutine try
+  end subroutine test_charge_groups_validation
 
 !========================================================================================!
 !========================================================================================!

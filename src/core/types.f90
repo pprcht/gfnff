@@ -57,6 +57,14 @@ module gfnff_data_types
     !> Lets the host feed e.g. CEH charges to assign the correct charge to each
     !> fragment instead of relying on GFN-FF's limited auto-detection.
     real(wp),allocatable :: refq(:)
+    !> Host-supplied charge-constraint groups (size = nat). When allocated,
+    !> they REPLACE the bonded fragments as the groups of the EEQ net-charge
+    !> constraint: each group keeps the integer charge obtained by summing refq
+    !> over its atoms, so refq is required. Unlike fraglist, the groups do not
+    !> restrict bonding at all; bonds across groups are formed as usual. This
+    !> is what xtb does for PDB input, where every residue keeps its formal
+    !> charge while the peptide bonds are kept. Molecular systems only.
+    integer,allocatable :: chrggrp(:)
     !> Host-supplied molecular graph, (nat,nat) integer bond orders. A nonzero
     !> element declares a bond between the two atoms. When allocated it
     !> REPLACES the distance-based bond perception outright, for every force
@@ -192,6 +200,7 @@ module gfnff_data_types
     real(wp) :: hhrep(0:5) = 1.0_wp
     real(wp),allocatable:: qa(:)          ! estimated atomic charges (fixed and obtained from topology EEQ)
     real(wp),allocatable:: refq(:)        ! optional host-supplied atomic reference charges; summed per fragment -> qfrag
+    integer,allocatable :: chrggrp(:)     ! optional host-supplied EEQ charge-constraint groups (1..n); copied to fraglist in gfnff_ini
     real(wp),allocatable:: xyze0(:,:)     ! atom xyz, starting geom. (for Efield energy)
     real(wp),allocatable:: zetac6(:)      ! D4 scaling factor product
     real(wp),allocatable:: qfrag(:)       ! fragment charge (for EEQ)

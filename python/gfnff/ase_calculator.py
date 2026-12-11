@@ -40,6 +40,19 @@ def _graph_fingerprint(bond_matrix):
     return (arr.shape, arr.tobytes())
 
 
+def _labels_fingerprint(labels):
+    """A hashable stand-in for per-atom group labels, for change detection.
+
+    The labels can be of any type, so they are reduced to the group index of
+    each atom rather than cast to a fixed integer type.
+    """
+    if labels is None:
+        return None
+    arr = np.asarray(labels)
+    _, index = np.unique(arr, return_inverse=True)
+    return (arr.shape, np.asarray(index).tobytes())
+
+
 class GFNFF(Calculator):
     """ASE calculator for the GFN-FF force field.
 
@@ -76,6 +89,14 @@ class GFNFF(Calculator):
         this turns an unstructured cloud of atoms plus a graph into a 3D
         structure.  May also be provided via ``atoms.info["bond_matrix"]``,
         which takes precedence.
+    charge_groups : array_like, optional
+        Per-atom group label, shape ``(nat,)``.  The groups replace the bonded
+        fragments as the groups of the EEQ net-charge constraint, each keeping
+        the integer charge summed from ``ref_charges`` (required).  Unlike
+        ``fragments`` they do not restrict bonding.  With residues as groups
+        this reproduces xtb's PDB behaviour.  May also be provided via
+        ``atoms.info["charge_groups"]``, which takes precedence.  Molecular
+        systems only.
 
     Notes
     -----
@@ -104,7 +125,7 @@ class GFNFF(Calculator):
     def __init__(self, charge=0, solvent="", printlevel=0,
                  fragments=None, ref_charges=None, accuracy=None,
                  version=None, parametrisation=None, bond_matrix=None,
-                 **kwargs):
+                 charge_groups=None, **kwargs):
         super().__init__(**kwargs)
         self.parameters.update(
             charge=charge,
@@ -119,6 +140,7 @@ class GFNFF(Calculator):
         self._fragments = fragments
         self._ref_charges = ref_charges
         self._bond_matrix = bond_matrix
+        self._charge_groups = charge_groups
         self._gfnff: GFNFFCalculator | None = None
         self._last_numbers: np.ndarray | None = None
         self._last_pbc: np.ndarray | None = None
@@ -149,6 +171,10 @@ class GFNFF(Calculator):
             # carried, since the key is compared with != on a plain dict.
             "bond_matrix": _graph_fingerprint(
                 atoms.info.get("bond_matrix", self._bond_matrix)
+            ),
+            # the groups fix the EEQ constraint built into the topology
+            "charge_groups": _labels_fingerprint(
+                atoms.info.get("charge_groups", self._charge_groups)
             ),
         }
 
@@ -198,6 +224,7 @@ class GFNFF(Calculator):
             version=self.parameters.version,
             parametrisation=self.parameters.parametrisation,
             bond_matrix=atoms.info.get("bond_matrix", self._bond_matrix),
+            charge_groups=atoms.info.get("charge_groups", self._charge_groups),
         )
 
     def _ensure_gfnff(self, atoms, system_changes):

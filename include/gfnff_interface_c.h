@@ -79,6 +79,12 @@ extern int c_gfnff_version_from_name(const char *name);
 //                pattern is used today; the orders are recorded but have no
 //                consumer, since GFN-FF derives pi bond orders itself.
 //                Molecular systems only (npbc = 0).
+//   chrggrp    : int[nat] EEQ charge-constraint group per atom; NULL -> the
+//                bonded fragments. Each group keeps the integer charge obtained
+//                by summing refq over its atoms, so refq is required. Unlike
+//                fraglist, the groups do not restrict bonding: bonds across
+//                groups are formed as usual (as xtb does per residue for PDB
+//                input). Molecular systems only (npbc = 0).
 extern c_gfnff_calculator
 c_gfnff_calculator_init_ex(int nat, int *at, double (*xyz)[3],
                            int ichrg, int printlevel, const char *solvent,
@@ -86,7 +92,8 @@ c_gfnff_calculator_init_ex(int nat, int *at, double (*xyz)[3],
                            int *fraglist, double *refq,
                            double accuracy, int version,
                            const char *parametrisation,
-                           const int *bondmat);
+                           const int *bondmat,
+                           const int *chrggrp);
 
 // Declare the deallocator
 extern void c_gfnff_calculator_deallocate(c_gfnff_calculator *calculator);

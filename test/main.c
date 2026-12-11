@@ -221,7 +221,7 @@ int main() {
 
     c_gfnff_calculator hcalc = c_gfnff_calculator_init_ex(
         nat, at, xyz, ichrg, 0, "", NULL, 0, NULL, NULL, -1.0,
-        c_gfnff_version_from_name("harmonic2020"), NULL, NULL);
+        c_gfnff_version_from_name("harmonic2020"), NULL, NULL, NULL);
     if (hcalc.ptr == NULL) {
       printf("FAIL: could not initialise the harmonic2020 version\n");
       return 1;
@@ -257,7 +257,7 @@ int main() {
     // mcgfnff2023 is for molecular crystals and must be refused here
     c_gfnff_calculator mcalc = c_gfnff_calculator_init_ex(
         nat, at, xyz, ichrg, 0, "", NULL, 0, NULL, NULL, -1.0,
-        GFNFF_VERSION_MCGFNFF2023, NULL, NULL);
+        GFNFF_VERSION_MCGFNFF2023, NULL, NULL, NULL);
     if (mcalc.ptr != NULL) {
       printf("FAIL: mcgfnff2023 was accepted for a non-periodic system\n");
       return 1;
@@ -274,7 +274,7 @@ int main() {
     }
     c_gfnff_calculator ccalc = c_gfnff_calculator_init_ex(
         nat, at, xyz, ichrg, 0, "", NULL, 0, NULL, NULL, -1.0,
-        GFNFF_VERSION_CONFORMER2020, NULL, NULL);
+        GFNFF_VERSION_CONFORMER2020, NULL, NULL, NULL);
     if (ccalc.ptr == NULL) {
       printf("FAIL: could not initialise the conformer2020 version\n");
       return 1;
@@ -294,7 +294,7 @@ int main() {
     // defaults differ from init_ex's, and that alone moves the last bits.
     c_gfnff_calculator dcalc = c_gfnff_calculator_init_ex(
         nat, at, xyz, ichrg, 0, "", NULL, 0, NULL, NULL, -1.0,
-        GFNFF_VERSION_DEFAULT, NULL, NULL);
+        GFNFF_VERSION_DEFAULT, NULL, NULL, NULL);
     if (dcalc.ptr == NULL) {
       printf("FAIL: could not initialise the default version via init_ex\n");
       return 1;
@@ -352,7 +352,7 @@ int main() {
 
       c_gfnff_calculator gcalc = c_gfnff_calculator_init_ex(
           nat, at, xyz, ichrg, 0, "", NULL, 0, NULL, NULL, -1.0,
-          GFNFF_VERSION_DEFAULT, NULL, bm);
+          GFNFF_VERSION_DEFAULT, NULL, bm, NULL);
       if (gcalc.ptr == NULL) {
         printf("FAIL: could not initialise from a supplied molecular graph\n");
         free(bm);
@@ -385,7 +385,7 @@ int main() {
       bm[1 * nat + 0] = 0;
       c_gfnff_calculator bad = c_gfnff_calculator_init_ex(
           nat, at, xyz, ichrg, 0, "", NULL, 0, NULL, NULL, -1.0,
-          GFNFF_VERSION_DEFAULT, NULL, bm);
+          GFNFF_VERSION_DEFAULT, NULL, bm, NULL);
       if (bad.ptr != NULL) {
         printf("FAIL: an asymmetric molecular graph was accepted\n");
         free(bm);

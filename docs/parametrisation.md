@@ -122,3 +122,28 @@ When a graph is supplied *and* the version is `harmonic2020`, the perception
 phases are skipped entirely: rings, hybridisation, π systems and the bonded
 parameters all read the geometry, which in this mode carries no information.
 
+
+## Fragment charges and charge groups
+
+The EEQ model constrains the net charge of every fragment. By default the
+fragments are the bonded pieces of the system, and the total charge is placed
+on the first of them. `ref_charges` sets each fragment's charge instead: the
+per-atom values are summed over the fragment and rounded to an integer.
+
+`fragments` forbids bonds between the groups you give, which turns them into
+separate fragments. `charge_groups` defines only the groups of the charge
+constraint and leaves the bonding alone. Each group keeps the integer charge
+summed from `ref_charges`, which is therefore required:
+
+```python
+calc = GFNFFCalculator(numbers, positions, charge=Q,
+                       charge_groups=residue_index, ref_charges=formal_charges)
+atoms.calc = GFNFF(charge=Q, charge_groups=residue_index, ref_charges=formal_charges)
+```
+
+With residues as groups this is the constraint xtb applies to PDB input:
+every residue keeps its formal charge, and the peptide bonds are formed as
+usual. The labels are only compared for equality, so residue numbers or names
+both work. The group charges must add up to the total charge. Molecular
+systems only, because in a periodic system the fragments also separate the
+intra- from the intermolecular dispersion.

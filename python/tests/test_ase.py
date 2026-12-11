@@ -144,6 +144,22 @@ class TestStateManagement:
 
         assert abs(e_neutral - e_charged) > 0.01  # eV — charge changes energy
 
+    def test_charge_groups_rebuild_topology(self, caffeine_ase):
+        """The groups fix the EEQ constraint, so changing them rebuilds."""
+        nat = len(caffeine_ase)
+        refq = np.zeros(nat)
+        calc = GFNFF(charge_groups=np.zeros(nat, dtype=int), ref_charges=refq)
+        caffeine_ase.calc = calc
+        e_one = caffeine_ase.get_potential_energy()
+        assert abs(e_one / Hartree - CAFFEINE_ENERGY_HARTREE) < 1e-8
+        old_gfnff = calc._gfnff
+
+        caffeine_ase.info["charge_groups"] = (np.arange(nat) < nat // 2).astype(int)
+        calc.reset()
+        e_two = caffeine_ase.get_potential_energy()
+        assert calc._gfnff is not old_gfnff, "topology should have been rebuilt"
+        assert abs(e_two - e_one) > 0.01  # eV, the constraint moved charge
+
 
 # ---------------------------------------------------------------------------
 # Solvation
