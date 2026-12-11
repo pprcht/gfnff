@@ -200,6 +200,16 @@ contains  !> MODULE PROCEDURES START HERE
 
     bkt = boltz*t
 
+    !> every orbital is occupied: there is no LUMO, and eig(nel+1) would be
+    !> read past the end of the array. The occupations are exactly 1.
+    if (nel .ge. norbs) then
+      occ = 1.0_wp
+      fod = 0.0_wp
+      s = 0.0_wp
+      e_fermi = eig(norbs)
+      return
+    end if
+
     e_fermi = 0.5*(eig(nel)+eig(nel+1))
     occt = nel
 

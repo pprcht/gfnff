@@ -43,6 +43,7 @@ contains  !> Unit tests for PV calculations
     new_unittest("supplied graph reproduces setup",test_graph_roundtrip), &
     new_unittest("reciprocal metal exclusions",test_metal_exclusions), &
     new_unittest("supplied graph rebuilds a soup ",test_graph_soup), &
+    new_unittest("Fermi smearing, all pi occupied",test_fermi_all_occupied), &
     new_unittest("malformed graphs are rejected  ",test_graph_validation) &
     ]
 !&>
@@ -943,6 +944,44 @@ end subroutine test_eeq_atom_order
       enddo
     enddo
   end subroutine test_metal_exclusions
+
+!========================================================================================!
+
+  subroutine test_fermi_all_occupied(error)
+    !***********************************************
+    !* Hueckel solve with every pi orbital occupied
+    !* (guanidinium-like star, 4 centres, 8 electrons).
+    !* The eigenvalues sit in a buffer whose element
+    !* past the end is NaN: reading eig(nel+1) there
+    !* spoils the occupations, or trips the bounds
+    !* check in debug builds.
+    !***********************************************
+    use,intrinsic :: ieee_arithmetic,only:ieee_value,ieee_quiet_nan
+    use gfnff_qm,only:gfnffqmsolve
+    type(error_type),allocatable,intent(out) :: error
+    integer,parameter :: npi = 4,nelpi = 8
+    real(wp) :: A(npi,npi),S(npi,npi),focc(npi),ebuf(npi+1),eel
+    integer :: i,io
+
+    !>-- central atom 1 bonded to atoms 2-4
+    A = 0.0_wp
+    do i = 2,npi
+      A(1,i) = -1.0_wp
+      A(i,1) = -1.0_wp
+    end do
+    S = 0.0_wp
+    ebuf = 0.0_wp
+    ebuf(npi+1) = ieee_value(1.0_wp,ieee_quiet_nan)
+
+    call gfnffqmsolve(0,A,S,.false.,4000.0_wp,npi,0,nelpi,eel,focc,ebuf(1:npi),io)
+    call check(error,io,0)
+    if (allocated(error)) return
+    do i = 1,npi
+      call check(error,focc(i),2.0_wp,thr=1.0e-12_wp)
+      if (allocated(error)) return
+    end do
+    call check(error,eel,2.0_wp*sum(ebuf(1:npi)),thr=1.0e-10_wp)
+  end subroutine test_fermi_all_occupied
 
   subroutine test_graph_roundtrip(error)
     !> Handing GFN-FF back the graph it perceived must change nothing. This is
