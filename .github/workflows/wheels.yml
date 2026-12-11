@@ -16,7 +16,7 @@
 # Platform coverage:
 #   Linux  x86_64   : ubuntu-latest runner, manylinux_2_28
 #   Linux  aarch64  : ubuntu-24.04-arm runner (native, no QEMU)
-#   macOS  arm64    : macos-14 runner (Apple Silicon, Homebrew gfortran)
+#   macOS  arm64    : macos-15 runner (Apple Silicon, Homebrew gfortran)
 #   Windows         : not yet supported (requires mingw-w64 gfortran in CI)
 #
 # OpenMP note:
@@ -29,10 +29,11 @@
 #            libgfortran.so and libgomp.so into the wheel.
 #   macOS  : delocate bundles Homebrew gfortran runtime dylibs.
 #
-# macOS runner pinned to macos-14:
-#   Homebrew compiles gcc dylibs against the host OS.  On macOS 15 (macos-latest)
-#   the dylibs carry minOS=15.0, which delocate-wheel rejects for a 14.0 wheel.
-#   macos-14 produces dylibs with minOS=14.0, matching MACOSX_DEPLOYMENT_TARGET.
+# macOS runner pinned to macos-15:
+#   Homebrew compiles gcc dylibs against the host OS, so they carry the runner's
+#   macOS version as minOS, and delocate-wheel rejects a wheel whose
+#   MACOSX_DEPLOYMENT_TARGET (pyproject.toml) is lower.  Runner and target move
+#   together: macos-15 with 15.0.  (macos-14 runners are retired.)
 #
 # Linux aarch64 runner:
 #   QEMU emulation on x86_64 is 10-20x slower than native.  ubuntu-24.04-arm
@@ -61,7 +62,7 @@ jobs:
             archs: x86_64
           - os: ubuntu-24.04-arm
             archs: aarch64
-          - os: macos-14
+          - os: macos-15
             archs: arm64
 
     steps:

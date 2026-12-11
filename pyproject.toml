@@ -76,7 +76,7 @@ before-all = "dnf install -y openblas-devel"
 environment = { FC = "gfortran", CMAKE_BUILD_PARALLEL_LEVEL = "4" }
 
 [tool.cibuildwheel.macos]
-environment = { FC = "gfortran", MACOSX_DEPLOYMENT_TARGET = "14.0", CMAKE_BUILD_PARALLEL_LEVEL = "4" }
+environment = { FC = "gfortran", MACOSX_DEPLOYMENT_TARGET = "15.0", CMAKE_BUILD_PARALLEL_LEVEL = "4" }
 repair-wheel-command = "delocate-wheel --require-archs {delocate_archs} -w {dest_dir} -v {wheel}"
 
 [tool.pytest.ini_options]
