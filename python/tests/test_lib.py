@@ -552,7 +552,8 @@ class TestChargeGroups:
         _, ref, _ = self._glycine(charge_groups=self.GLY_GROUPS, ref_charges=self.GLY_REFQ)
         relabelled = [first if g == 1 else second for g in self.GLY_GROUPS]
         _, energy, _ = self._glycine(charge_groups=relabelled, ref_charges=self.GLY_REFQ)
-        assert energy == ref
+        # not bit-exact: OpenMP reductions sum in a thread-dependent order
+        assert energy == pytest.approx(ref, rel=0.0, abs=1.0e-12)
 
     def test_gradient_matches_finite_difference(self):
         calc, _, gradient = self._glycine(
