@@ -123,6 +123,7 @@ class GFNFFCalculator:
         version=None,
         parametrisation: str | None = None,
         bond_matrix=None,
+        charge_groups=None,
     ):
         """
         version:
@@ -154,6 +155,15 @@ class GFNFFCalculator:
             non-periodic.  Only the zero/nonzero pattern is used today; the
             orders are validated and stored but have no consumer, since GFN-FF
             derives its own pi bond orders.
+        charge_groups:
+            Optional per-atom group label, shape ``(nat,)``. When given,
+            these groups replace the bonded fragments as the groups of the EEQ
+            net-charge constraint: each group keeps the integer charge summed
+            from ``ref_charges``, which is therefore required. Unlike
+            ``fragments``, the groups do not restrict bonding, so bonds across
+            them are formed as usual. With residues as groups this reproduces
+            what xtb does for PDB input. The labels are only compared for
+            equality, so integers or strings both work. Molecular systems only.
         """
         at = np.asarray(numbers, dtype=np.int32)
         xyz = np.ascontiguousarray(positions_bohr, dtype=np.float64)
@@ -199,6 +209,26 @@ class GFNFFCalculator:
                 )
             bond_ptr = bond_arr.ctypes.data_as(ctypes.c_void_p)
 
+        grp_arr = None
+        grp_ptr = None
+        if charge_groups is not None:
+            labels = np.asarray(charge_groups)
+            if labels.shape != (len(at),):
+                raise ValueError(
+                    f"charge_groups must have shape ({len(at)},), got {labels.shape}"
+                )
+            # Number the groups here: a cast of the labels to int32 could
+            # merge two groups (64-bit ids, floats) without any error.
+            _, grp_arr = np.unique(labels, return_inverse=True)
+            grp_arr = np.ascontiguousarray(grp_arr.reshape(-1) + 1, dtype=np.int32)
+            if ref_charges is None:
+                raise ValueError(
+                    "charge_groups needs ref_charges, which set the charge of each group"
+                )
+            if lattice is not None:
+                raise ValueError("charge_groups are supported for molecular systems only")
+            grp_ptr = grp_arr.ctypes.data_as(ctypes.c_void_p)
+
         version_int = _resolve_version(version)
         # The Fortran side signals a bad parameter file the same way it signals
         # any other setup failure -- a NULL handle. Check the two cases we can
@@ -223,6 +253,7 @@ class GFNFFCalculator:
             or version_int != VERSION_DEFAULT
             or param_bytes is not None
             or bond_ptr is not None
+            or grp_ptr is not None
         )
 
         if use_ex:
@@ -249,6 +280,7 @@ class GFNFFCalculator:
                 ctypes.c_int(version_int),
                 param_bytes,
                 bond_ptr,
+                grp_ptr,
             )
         elif lattice is not None:
             lat = np.ascontiguousarray(lattice, dtype=np.float64)

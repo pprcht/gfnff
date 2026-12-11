@@ -486,3 +486,124 @@ class TestBondMatrix:
         bm[0, 0] = 1
         with pytest.raises(RuntimeError):
             GFNFFCalculator(numbers, positions, bond_matrix=bm)
+
+
+class TestChargeGroups:
+    """EEQ charge-constraint groups that, unlike fragments, keep the bonds."""
+
+    # glycine zwitterion (Angstrom): +H3N-CH2-COO-
+    GLY_NUMBERS = np.array([7, 6, 6, 8, 8, 1, 1, 1, 1, 1], dtype=np.int32)
+    GLY_XYZ = np.array([
+        [-1.1401, 0.0731, 0.0457], [0.1966, -0.5893, -0.2107],
+        [1.3284, 0.4110, 0.1213], [0.8138, 1.5101, 0.5167],
+        [2.5031, 0.0231, -0.0357], [-1.6605, -0.3365, 0.8201],
+        [-1.6889, 0.2323, -0.7981], [-0.8098, 1.0205, 0.3729],
+        [0.2138, -0.8734, -1.2656], [0.2436, -1.4708, 0.4333],
+    ]) / 0.52917721092
+    # NH3+ is one group, CH2-COO- the other; formal charges on N and O
+    GLY_GROUPS = np.array([1, 2, 2, 2, 2, 1, 1, 1, 2, 2])
+    GLY_REFQ = np.array([1.0, 0, 0, 0, -1.0, 0, 0, 0, 0, 0])
+
+    def _glycine(self, **kwargs):
+        numbers, xyz = self.GLY_NUMBERS, self.GLY_XYZ
+        calc = GFNFFCalculator(numbers, xyz, **kwargs)
+        energy, gradient, _ = calc.singlepoint(numbers, xyz)
+        return calc, energy, gradient
+
+    def test_single_group_matches_default(self, caffeine):
+        """One group holding the whole molecule is the default constraint."""
+        numbers, positions = caffeine
+        with GFNFFCalculator(numbers, positions) as calc:
+            default = calc.singlepoint(numbers, positions)[0]
+        with GFNFFCalculator(
+            numbers, positions,
+            charge_groups=np.zeros(len(numbers), dtype=int),
+            ref_charges=np.zeros(len(numbers)),
+        ) as calc:
+            grouped = calc.singlepoint(numbers, positions)[0]
+        assert abs(grouped - default) < 1e-12
+
+    def test_group_charges_are_kept(self):
+        """Each group carries the charge summed from ref_charges."""
+        calc, _, _ = self._glycine(charge_groups=self.GLY_GROUPS, ref_charges=self.GLY_REFQ)
+        q = calc.charges()
+        assert abs(q[self.GLY_GROUPS == 1].sum() - 1.0) < 1e-8
+        assert abs(q[self.GLY_GROUPS == 2].sum() + 1.0) < 1e-8
+        # without groups the charge flows between the two ends
+        calc, _, _ = self._glycine()
+        assert abs(calc.charges()[self.GLY_GROUPS == 1].sum() - 1.0) > 0.5
+
+    def test_bonds_across_groups_are_kept(self):
+        """Same charges as fragments, but the N-C bond between the groups stays."""
+        kw = dict(ref_charges=self.GLY_REFQ)
+        _, grouped, _ = self._glycine(charge_groups=self.GLY_GROUPS, **kw)
+        _, fragmented, _ = self._glycine(fragments=self.GLY_GROUPS, **kw)
+        # the fragments lose the N-C bond, worth far more than the charge shift
+        assert fragmented - grouped > 0.2
+
+    @pytest.mark.parametrize("first, second", [
+        (42, -7),
+        (2**40, 0),          # would be the same label after a cast to int32
+        (1.2, 1.7),          # would be the same label after a cast to int
+        ("A:12", "A:13"),
+    ])
+    def test_labels_are_arbitrary(self, first, second):
+        """Group labels are only compared for equality."""
+        _, ref, _ = self._glycine(charge_groups=self.GLY_GROUPS, ref_charges=self.GLY_REFQ)
+        relabelled = [first if g == 1 else second for g in self.GLY_GROUPS]
+        _, energy, _ = self._glycine(charge_groups=relabelled, ref_charges=self.GLY_REFQ)
+        # not bit-exact: OpenMP reductions sum in a thread-dependent order
+        assert energy == pytest.approx(ref, rel=0.0, abs=1.0e-12)
+
+    def test_gradient_matches_finite_difference(self):
+        calc, _, gradient = self._glycine(
+            charge_groups=self.GLY_GROUPS, ref_charges=self.GLY_REFQ
+        )
+        numbers, xyz = self.GLY_NUMBERS, self.GLY_XYZ
+        delta = 1e-4
+        fd = np.zeros_like(xyz)
+        for i in range(len(numbers)):
+            for k in range(3):
+                step = np.zeros_like(xyz)
+                step[i, k] = delta
+                e_fwd = calc.singlepoint(numbers, xyz + step)[0]
+                e_bwd = calc.singlepoint(numbers, xyz - step)[0]
+                fd[i, k] = (e_fwd - e_bwd) / (2 * delta)
+        assert np.abs(fd - gradient).max() < 1e-6
+
+    def test_hessian_matches_finite_difference(self):
+        calc, _, _ = self._glycine(charge_groups=self.GLY_GROUPS, ref_charges=self.GLY_REFQ)
+        numbers, xyz = self.GLY_NUMBERS, self.GLY_XYZ
+        hess, _, _ = calc.hessian(numbers, xyz)
+        delta = 1e-4
+        fd = np.zeros_like(hess)
+        for k in range(hess.shape[1]):
+            step = np.zeros(xyz.size)
+            step[k] = delta
+            step = step.reshape(xyz.shape)
+            g_fwd = calc.singlepoint(numbers, xyz + step)[1]
+            g_bwd = calc.singlepoint(numbers, xyz - step)[1]
+            fd[:, k] = ((g_fwd - g_bwd) / (2 * delta)).reshape(-1)
+        assert np.abs(fd - hess).max() < 1e-6
+
+    def test_requires_ref_charges(self):
+        with pytest.raises(ValueError, match="needs ref_charges"):
+            self._glycine(charge_groups=self.GLY_GROUPS)
+
+    def test_wrong_shape_rejected(self):
+        with pytest.raises(ValueError, match="charge_groups must have shape"):
+            self._glycine(charge_groups=[1, 2], ref_charges=self.GLY_REFQ)
+
+    def test_rejects_periodic(self, sio2):
+        numbers, positions, lattice, npbc = sio2
+        with pytest.raises(ValueError, match="molecular systems only"):
+            GFNFFCalculator(
+                numbers, positions, lattice=lattice, npbc=npbc,
+                charge_groups=np.zeros(len(numbers), dtype=int),
+                ref_charges=np.zeros(len(numbers)),
+            )
+
+    def test_charge_mismatch_rejected(self):
+        """The group charges must add up to the total charge."""
+        with pytest.raises(RuntimeError):
+            self._glycine(charge=1, charge_groups=self.GLY_GROUPS, ref_charges=self.GLY_REFQ)

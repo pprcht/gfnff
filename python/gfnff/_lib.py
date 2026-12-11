@@ -124,7 +124,8 @@ _lib.c_gfnff_calculator_init_pbc.argtypes = [
 #     double accuracy,       // <= 0 -> library default
 #     int version,           // 0 -> library default
 #     const char *parametrisation,   // NULL/"" -> internal parameter set
-#     const int *bondmat);           // NULL -> perceive bonds from geometry
+#     const int *bondmat,            // NULL -> perceive bonds from geometry
+#     const int *chrggrp);           // NULL -> bonded fragments as EEQ groups
 _lib.c_gfnff_calculator_init_ex.restype = _CGFNFFCalculator
 _lib.c_gfnff_calculator_init_ex.argtypes = [
     ctypes.c_int,    # nat
@@ -141,6 +142,7 @@ _lib.c_gfnff_calculator_init_ex.argtypes = [
     ctypes.c_int,    # version (0 -> library default)
     ctypes.c_char_p, # parametrisation path or NULL
     ctypes.c_void_p, # bondmat[nat*nat] or NULL
+    ctypes.c_void_p, # chrggrp[nat] or NULL
 ]
 
 # int c_gfnff_version_from_name(const char *name);

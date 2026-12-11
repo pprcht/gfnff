@@ -517,6 +517,21 @@ contains  !> MODULE PROCEDURES START HERE
       end if
     end if
 
+!> Host-supplied EEQ charge-constraint groups. They replace the bonded
+!> fragments as the constraint groups only; bonding is not affected. Each
+!> group's charge is summed from refq during setup, so refq is required.
+!> The groups are renumbered 1..n in order of first appearance.
+    if (allocated(dat%userinput)) then
+      if (allocated(dat%userinput%chrggrp)) then
+        call set_chrggrp(nat,dat%userinput%chrggrp,dat%cell%npbc, &
+           & allocated(dat%topo%refq),dat%topo%chrggrp,mylevel,myunit,io)
+        if (io /= 0) then
+          if (present(iostat)) iostat = io
+          return
+        end if
+      end if
+    end if
+
 !> global accuracy factor similar to acc in xtb used in SCF
     if (present(accuracy)) then
       dat%accuracy = accuracy
@@ -679,6 +694,65 @@ contains  !> MODULE PROCEDURES START HERE
       if (printlevel >= 1) write (myunit,'("**ERROR** ",a,1x,a)') msg,source
     end subroutine fail
   end subroutine check_bondmat
+!========================================================================================!
+
+  subroutine set_chrggrp(nat,chrggrp,npbc,have_refq,grp,printlevel,myunit,io)
+    !***********************************************************************
+    !* Validate host-supplied EEQ charge-constraint groups and renumber them
+    !* 1..n in order of first appearance.
+    !*
+    !*   chrggrp   - group label per atom, any integers, expected size nat
+    !*   npbc      - periodic dimensions; groups are refused for npbc > 0,
+    !*               where topo%fraglist also splits the dispersion into
+    !*               intra- and intermolecular pairs
+    !*   have_refq - whether reference charges were supplied; required
+    !*   grp       - output, renumbered groups (1..n)
+    !*   io        - 0 on success, nonzero if the input was rejected
+    !***********************************************************************
+    implicit none
+    character(len=*),parameter :: source = 'set_chrggrp'
+    integer,intent(in) :: nat
+    integer,intent(in) :: chrggrp(:)
+    integer,intent(in) :: npbc
+    logical,intent(in) :: have_refq
+    integer,allocatable,intent(out) :: grp(:)
+    integer,intent(in) :: printlevel,myunit
+    integer,intent(out) :: io
+    integer :: i,j,ngrp
+
+    io = 0
+    if (size(chrggrp) /= nat) then
+      call fail('charge group array size does not match nat')
+      return
+    end if
+    if (npbc > 0) then
+      call fail('charge groups are supported for molecular systems only')
+      return
+    end if
+    if (.not.have_refq) then
+      call fail('charge groups need reference charges to set their charges')
+      return
+    end if
+
+    allocate (grp(nat),source=0)
+    ngrp = 0
+    do i = 1,nat
+      if (grp(i) /= 0) cycle
+      ngrp = ngrp+1
+      do j = i,nat
+        if (chrggrp(j) == chrggrp(i)) grp(j) = ngrp
+      end do
+    end do
+    if (printlevel >= 2) write (myunit,'(10x,a,i0,a)') &
+    & 'using host-supplied charge groups (',ngrp,') for the EEQ charge constraint'
+
+  contains
+    subroutine fail(msg)
+      character(len=*),intent(in) :: msg
+      if (printlevel >= 1) write (myunit,'("**ERROR** ",a,1x,a)') msg,source
+      io = 1
+    end subroutine fail
+  end subroutine set_chrggrp
 
   subroutine gfnff_initialize_wrapper(self,nat,at,xyz, &
      &                 printlevel,printunit,version,iostat,ichrg,solvent,lattice,npbc,accuracy)

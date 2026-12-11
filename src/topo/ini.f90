@@ -516,7 +516,26 @@ if (ati .eq. 8.and.nn .eq. 1.and.ip .ne. 0.and.at(ji) .eq. 7.and.piadr2(ji) .ne.
       deallocate (rabd)
 
       if (printlevel >= 2) write (myunit,'(10x,"making topology EEQ charges ...")')
-      if (topo%nfrag .le. 1) then                           ! nothing is known
+      if (allocated(topo%chrggrp)) then
+        !>-- host-supplied charge-constraint groups (validated and renumbered
+        !>   1..n in gfnff_initialize) replace the bonded fragments for the
+        !>   EEQ; each group keeps the integer charge summed from refq
+        topo%nfrag = maxval(topo%chrggrp)
+        topo%fraglist = topo%chrggrp
+        qtmp = 0.0d0
+        do i = 1,nat
+          qtmp(topo%chrggrp(i)) = qtmp(topo%chrggrp(i))+topo%refq(i)
+        end do
+        topo%qfrag = 0.0d0
+        topo%qfrag(1:topo%nfrag) = dnint(qtmp(1:topo%nfrag))
+        if (nint(sum(topo%qfrag(1:topo%nfrag))) /= ichrg) then
+          if (printlevel >= 1) write (myunit,'("**ERROR** ",a,1x,a)') &
+            & 'charge group charges from the reference charges do not sum to the total charge',source
+          io = -1
+          return
+        end if
+        if (printlevel >= 2) write (myunit,'(10x,"#charge groups for EEQ constrain: ",i0)') topo%nfrag
+      else if (topo%nfrag .le. 1) then                      ! nothing is known
         !>-- determine fragments
         call mrecgffPBC(nat,neigh%numctr,neigh%numnb,neigh%nbf,topo%nfrag,topo%fraglist)
         if (printlevel >= 2) write (myunit,'(10x,"#fragments for EEQ constrain: ",i0)') topo%nfrag
